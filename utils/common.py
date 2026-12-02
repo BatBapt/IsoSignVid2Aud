@@ -8,9 +8,9 @@ import cv2
 import numpy as np
 import pandas as pd
 
-type path = str | Path
-type flist = list[np.ndarray] | np.ndarray
-type source = path | flist
+path = str | Path
+flist = list[np.ndarray] | np.ndarray
+source = path | flist
 
 
 class Video:
