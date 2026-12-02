@@ -1,24 +1,24 @@
-n_words: 100
+n_words: 849
 
 data:
   raw:
-    videos: data/asl-citizen/raw/videos
+    videos: /hpchome/baptiste26/data/signwiki/itm_signwiki/videos/
     csvs:
-      train: data/asl-citizen/raw/train.csv
-      test: data/asl-citizen/raw/test.csv
-      val: data/asl-citizen/raw/val.csv
+      train: csv/train.csv
+      test: csv/test.csv
+      val: csv/val.csv
   processed:
-    videos: data/asl-citizen/processed/videos # preprocessed and augmented videos
+    videos: /hpchome/baptiste26/data/signwiki/itm_signwiki/processed/videos/
     csvs:
-      train: data/asl-citizen/processed/train.csv
-      test: data/asl-citizen/processed/test.csv
-      val: data/asl-citizen/processed/val.csv
-    classlist: data/asl-citizen/processed/classes.txt # words used
-    specs: data/asl-citizen/processed/specs.csv # spectograms
-    vid_features: # features generated using extractor
-      train: data/asl-citizen/processed/features_train.csv # features generated using extractor
-      test: data/asl-citizen/processed/features_test.csv
-      val: data/asl-citizen/processed/features_val.csv
+      train: /hpchome/baptiste26/data/signwiki/itm_signwiki/processed/train.csv
+      test: /hpchome/baptiste26/data/signwiki/itm_signwiki/processed/test.csv
+      val: /hpchome/baptiste26/data/signwiki/itm_signwiki/processed/val.csv
+    classlist: csv/classes.txt
+    specs: /hpchome/baptiste26/data/signwiki/itm_signwiki/processed/specs.csv
+    vid_features:
+      train: /hpchome/baptiste26/data/signwiki/itm_signwiki/processed/features_train.csv
+      test: /hpchome/baptiste26/data/signwiki/itm_signwiki/processed/features_test.csv
+      val: /hpchome/baptiste26/data/signwiki/itm_signwiki/processed/features_val.csv
 
 extractor:
   num_augmentations: 5

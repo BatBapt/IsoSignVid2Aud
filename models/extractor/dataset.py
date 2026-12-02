@@ -42,11 +42,16 @@ transform = ApplyTransformToKey(
 
 
 class WLASLDataset(Dataset):
-    def __init__(self, videos_csv: str | Path, video_dir: str | Path) -> None:
-        self.data = pd.read_csv(videos_csv)
+    def __init__(
+        self, videos_csv: str | Path, video_dir: str | Path, classlist: str | Path | None = None
+    ) -> None:
+        self.data = pd.read_csv(videos_csv, dtype={"Gloss": str})
         self.video_dir = Path(video_dir)
         self.transform = transform
-        self.classes = sorted(self.data.Gloss.unique())
+        if classlist is not None:
+            self.classes = Path(classlist).read_text(encoding="utf-8").splitlines()
+        else:
+            self.classes = sorted(self.data.Gloss.unique())
         self.class_to_idx = {cls: idx for idx, cls in enumerate(self.classes)}
 
     def __len__(self) -> int:

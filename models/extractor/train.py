@@ -27,8 +27,10 @@ class Trainer:
         train_config: TrainConfig,
         checkpoint_path: str,
         device: torch.device,
+        classlist: str | Path | None = None,
     ) -> None:
         self.device = device
+        self.classlist = classlist
         self.train_config = train_config
         self.checkpoint_path = create_path(checkpoint_path)
 
@@ -41,7 +43,7 @@ class Trainer:
     def get_dataloader(
         self, data_path: str | Path, video_root: str | Path
     ) -> DataLoader:
-        dataset = WLASLDataset(data_path, video_root)
+        dataset = WLASLDataset(data_path, video_root, self.classlist)
         dataloader = DataLoader(
             dataset,
             batch_size=self.train_config.batch_size,
@@ -197,5 +199,6 @@ if __name__ == "__main__":
         config.extractor.training,
         config.extractor.checkpoints,
         device=device,
+        classlist=config.data.processed.classlist,
     )
     trainer.train()

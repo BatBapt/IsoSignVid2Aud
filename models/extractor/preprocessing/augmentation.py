@@ -45,10 +45,24 @@ def apply_augmentation(frames: torch.Tensor) -> torch.Tensor:
     return frames_aug
 
 
+"""
+old version
 def save_video(frames: torch.Tensor, output_path: str | Path, fps: int = 25) -> None:
     height, width = frames.shape[2], frames.shape[3]
     fourcc = cv2.VideoWriter_fourcc(*"mp4v")
     out = cv2.VideoWriter(output_path, fourcc, fps, (width, height))
+
+    for frame_tensor in frames:
+        frame_np = (frame_tensor).permute(1, 2, 0).cpu().numpy().astype("uint8")
+        frame_bgr = cv2.cvtColor(frame_np, cv2.COLOR_RGB2BGR)
+        out.write(frame_bgr)
+
+    out.release()
+"""
+def save_video(frames: torch.Tensor, output_path: str | Path, fps: int = 30) -> None:
+    height, width = frames.shape[2], frames.shape[3]
+    fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+    out = cv2.VideoWriter(str(output_path), fourcc, fps, (width, height))
 
     for frame_tensor in frames:
         frame_np = (frame_tensor).permute(1, 2, 0).cpu().numpy().astype("uint8")
@@ -107,6 +121,8 @@ def augment_dataset(
     return pd.concat(augmented_data, axis=1).T
 
 
+"""
+old version
 def main(
     csvs_path: Splits,
     video_root: str,
@@ -123,6 +139,32 @@ def main(
         augmented_data.to_csv(csv_path, index=False)
 
         logger.info(f"Created {len(augmented_data)} augmented videos for {csv_path}")
+"""
+
+def main(
+    csvs_path: Splits,
+    video_root: str,
+    output_video_dir: Path,
+    num_augmentations: int,
+    device: torch.device,
+) -> None:
+    for split in ["train", "val", "test"]:
+        csv_path = getattr(csvs_path, split)
+        data = pd.read_csv(csv_path, dtype={"Gloss": str})
+
+        for f in data["Video file"]:
+            link = output_video_dir / f
+            if not link.exists():
+                link.symlink_to((Path(video_root) / f).resolve())
+
+        if split == "train":
+            augmented = augment_dataset(
+                data, Path(video_root), output_video_dir, num_augmentations, device
+            )
+            data = pd.concat([data, augmented], ignore_index=True)
+
+        data.to_csv(csv_path, index=False)
+        logger.info(f"{split}: {len(data)} videos written to {csv_path}")
 
 
 if __name__ == "__main__":
