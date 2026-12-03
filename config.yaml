@@ -35,7 +35,7 @@ extractor:
     scheduler_patience: 2
     scheduler_factor: 0.3
     enable_earlystop: true
-    num_workers: 8
+    num_workers: 12
 
 transformer:
   checkpoints: models/transformer/checkpoints
