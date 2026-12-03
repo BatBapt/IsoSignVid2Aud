@@ -14,7 +14,7 @@ data:
       test: /hpchome/baptiste26/data/signwiki/itm_signwiki/processed/test.csv
       val: /hpchome/baptiste26/data/signwiki/itm_signwiki/processed/val.csv
     classlist: csv/classes.txt
-    specs: /hpchome/baptiste26/data/signwiki/itm_signwiki/processed/specs.csv
+    specs: /hpchome/baptiste26/data/signwiki/itm_signwiki/processed/specs.npz
     vid_features:
       train: /hpchome/baptiste26/data/signwiki/itm_signwiki/processed/features_train.csv
       test: /hpchome/baptiste26/data/signwiki/itm_signwiki/processed/features_test.csv

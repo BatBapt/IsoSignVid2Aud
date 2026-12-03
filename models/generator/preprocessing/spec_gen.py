@@ -1,5 +1,5 @@
 import io
-import re
+import time
 from pathlib import Path
 
 import librosa
@@ -8,88 +8,74 @@ import pandas as pd
 import soundfile as sf
 from gtts import gTTS
 
-from utils.common import create_path, get_logger, create_subset
+from utils.common import create_path, get_logger
 from utils.config import load_config
 
 logger = get_logger("logs/spectrogram_generation.log")
+SR = 24000
 
 
-def text_to_spectrogram(word: str, max_length: int = -1) -> tuple:
-    word = re.sub(r"\d", "", word).split("/")[0]
-    tts = gTTS(text=word, lang="en", tld="co.in")
-    audio_buffer = io.BytesIO()
-    tts.write_to_fp(audio_buffer)
-    audio_buffer.seek(0)
-    y, _ = sf.read(audio_buffer)
+def tts_wav(text: str, wav_path: Path, retries: int = 5) -> np.ndarray:
+    if wav_path.exists():
+        y, _ = sf.read(wav_path)
+        return y
+    for k in range(retries):
+        try:
+            buf = io.BytesIO()
+            gTTS(text=text, lang="is").write_to_fp(buf)
+            buf.seek(0)
+            y, sr = sf.read(buf)
+            if y.ndim > 1:
+                y = y.mean(axis=1)
+            if sr != SR:
+                y = librosa.resample(y, orig_sr=sr, target_sr=SR)
+            sf.write(wav_path, y, SR)
+            time.sleep(1)
+            return y
+        except Exception as e:
+            logger.warning(f"{text}: attempt {k + 1} failed ({e})")
+            time.sleep(10 * (k + 1))
+    raise RuntimeError(f"TTS failed for {text}")
 
-    # Generate complex spectrogram (contains both real and imaginary parts)
-    D_complex = librosa.stft(y)
-    D_real = np.real(D_complex)
-    D_imag = np.imag(D_complex)
 
-    if max_length < 0:
-        return D_real, D_imag
-
-    # Pad or trim to fixed time length
-    if D_real.shape[1] < max_length:
-        pad_width = max_length - D_real.shape[1]
-        D_real = np.pad(
-            D_real, ((0, 0), (0, pad_width)), mode="constant", constant_values=0
-        )
-        D_imag = np.pad(
-            D_imag, ((0, 0), (0, pad_width)), mode="constant", constant_values=0
-        )
+def to_spec(y: np.ndarray, max_length: int) -> tuple[np.ndarray, int]:
+    D = librosa.stft(y)
+    n = D.shape[1]
+    if n < max_length:
+        D = np.pad(D, ((0, 0), (0, max_length - n)))
     else:
-        logger.info(f"Truncating: {word}")
-        D_real = D_real[:, :max_length]
-        D_imag = D_imag[:, :max_length]
-
-    return D_real, D_imag
-
-
-def process_words(train_data: pd.DataFrame, max_length: int) -> pd.DataFrame:
-    rows = []
-    words = train_data.Gloss.unique()
-
-    for word in words:
-        D_real, D_imag = text_to_spectrogram(word, max_length)
-
-        features = []
-        for i in range(D_real.shape[1]):
-            for j in range(D_real.shape[0]):
-                features.append(D_real[j, i])
-                features.append(D_imag[j, i])
-
-        rows.append([word] + features)
-
-    # Calculate the number of features (2x since we have real and imaginary parts)
-    num_features = 2 * 1025 * max_length
-
-    data = pd.DataFrame(
-        rows,
-        columns=["Gloss"] + [f"feature_{i}" for i in range(1, num_features + 1)],
-    )
-
-    return data
-
-
-def main(
-    train_data_path: str,
-    specs_path: Path,
-    max_length: int,
-) -> None:
-    train_data = pd.read_csv(train_data_path)
-    data = process_words(train_data, max_length)
-    data.to_csv(specs_path, index=False)
+        D = D[:, :max_length]
+    return np.stack([D.real, D.imag]).astype(np.float32), n
 
 
 if __name__ == "__main__":
-    config = load_config("Generate spectrograms for words")
+    config = load_config(
+        "Generate Icelandic TTS spectrograms for glosses",
+        wav_dir={"type": str, "default": None, "help": "Folder for TTS wav files"},
+        limit={"type": int, "default": 0, "help": "Only process the first N words (test)"},
+    )
+
+    df = pd.read_csv(config.data.raw.csvs.train, dtype={"Gloss": str, "Text": str})
+    words = df.drop_duplicates("Gloss")[["Gloss", "Text"]].sort_values("Gloss")
+    if config.limit > 0:
+        words = words.head(config.limit)
 
     specs_path = create_path(config.data.processed.specs)
+    wav_dir = create_path(config.wav_dir or specs_path.parent / "tts_wav")
+    max_length = config.generator.max_length
 
-    main(
-        create_subset(config.data.raw.csvs.train, config.n_words),
-        specs_path,
-        config.generator.max_length,
-    )
+    glosses, specs, n_frames = [], [], []
+    for gloss, text in zip(words.Gloss, words.Text):
+        y = tts_wav(text, wav_dir / f"{gloss.replace('/', '_')}.wav")
+        spec, n = to_spec(y, max_length)
+        glosses.append(gloss)
+        specs.append(spec)
+        n_frames.append(n)
+        logger.info(f"{gloss} -> '{text}': {len(y) / SR:.2f} s, {n} frames")
+
+    n_frames = np.array(n_frames)
+    np.savez(specs_path, glosses=np.array(glosses), specs=np.stack(specs), n_frames=n_frames)
+
+    logger.info(f"Saved {len(glosses)} spectrograms {np.stack(specs).shape} to {specs_path}")
+    logger.info(f"STFT frames: median {np.median(n_frames):.0f}, p90 {np.percentile(n_frames, 90):.0f}, max {n_frames.max()}")
+    logger.info(f"Truncated at {max_length} frames: {(n_frames > max_length).sum()}/{len(n_frames)}")
