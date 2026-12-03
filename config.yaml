@@ -53,7 +53,7 @@ transformer:
 
 generator:
   checkpoints: models/generator/checkpoints
-  max_length: 64
+  max_length: 100
 
 combined:
   checkpoints: models/checkpoints/asl-citizen-100
