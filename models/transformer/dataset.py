@@ -6,23 +6,18 @@ from torch.utils.data import Dataset
 
 class SpectrogramDataset(Dataset):
     def __init__(
-        self, features_csv: str, spectrograms_csv: str, spec_len: int = 80
+        self, features_csv: str, spectrograms_path: str, spec_len: int = 80
     ) -> None:
-        self.features_df = pd.read_csv(features_csv)
+        self.features_df = pd.read_csv(features_csv, dtype={"Gloss": str})
         feature_cols = [col for col in self.features_df.columns if "feature_" in col]
-        self.specs_df = pd.read_csv(spectrograms_csv)
-        specs = self.specs_df.drop("Gloss", axis=1).values
 
-        self.spectrograms = {}
-        for word, spec in zip(self.specs_df["Gloss"], specs):
-            if not np.allclose(spec, 0):
-                reshaped_features = spec.reshape(-1, 2)
-                real_part = reshaped_features[:, 0]
-                imag_part = reshaped_features[:, 1]
-
-                D_real = real_part.reshape(spec_len, 1025).T
-                D_imag = imag_part.reshape(spec_len, 1025).T
-                self.spectrograms[word] = np.stack([D_real, D_imag], axis=0)
+        d = np.load(spectrograms_path)
+        assert d["specs"].shape[-1] == spec_len, (
+            f"specs have {d['specs'].shape[-1]} frames, config says {spec_len}"
+        )
+        self.spectrograms = {
+            str(g): s for g, s in zip(d["glosses"], d["specs"]) if not np.allclose(s, 0)
+        }
 
         self.features_df = self.features_df[
             self.features_df.Gloss.isin(self.spectrograms.keys())
