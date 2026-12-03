@@ -129,7 +129,7 @@ class Trainer:
             self.optimizer,
             mode="min",
             factor=self.train_config.scheduler_factor,
-            patience=self.train_config.scheduler_factor,
+            patience=self.train_config.scheduler_patience,
         )
         early_stopping = EarlyStopping(
             patience=self.train_config.patience, verbose=True
@@ -175,7 +175,7 @@ if __name__ == "__main__":
         },
     )
 
-    device = torch.device("cuda:1" if torch.cuda.is_available() else "cpu")
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     logger.debug(f"Num Classes: {config.n_words}")
 
