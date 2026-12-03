@@ -94,7 +94,7 @@ def main(
     for split in ["train", "test", "val"]:
         csv_path = getattr(data_path, split)
         dataset = WLASLDataset(csv_path, video_root)
-        dataloader = DataLoader(dataset, batch_size=4, shuffle=False, num_workers=4)
+        dataloader = DataLoader(dataset, batch_size=4, shuffle=False, num_workers=8)
         output_path = create_path(getattr(save_path, split))
         extract_features(model, dataloader, output_path)
 
