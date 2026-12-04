@@ -55,11 +55,13 @@ class SpectrogramGenerator(nn.Module):
         input_dim: int = 2048,
         hidden_dims: list[int] = [648, 1296, 2592, 5184],
         spec_len=64,
+        mag_only: bool = True,
     ) -> None:
         super().__init__()
         mlp_layers = []
         current_dim = input_dim
         self.init_kernels = 128
+        self.mag_only = mag_only
 
         for hidden_dim in hidden_dims:
             mlp_layers.extend(
@@ -76,12 +78,14 @@ class SpectrogramGenerator(nn.Module):
         self.mlp.append(nn.Linear(current_dim, self.init_kernels * 9 * 9))
 
         self.abs = DeconvNetwork(self.init_kernels, spec_len)
-        self.angle = DeconvNetwork(self.init_kernels, spec_len)
+        if not mag_only:
+            self.angle = DeconvNetwork(self.init_kernels, spec_len)
 
     def forward(self, x: torch.tensor) -> torch.tensor:
         x = self.mlp(x)
         x = x.view(-1, self.init_kernels, 9, 9)
         abs = self.abs(x)
+        if self.mag_only:
+            return abs
         theta = self.angle(x)
-        spec = torch.concat([abs, theta], axis=1)
-        return spec
+        return torch.concat([abs, theta], axis=1)

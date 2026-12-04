@@ -55,6 +55,11 @@ def complex_loss(
         + lambda_mse * (mse_real + mse_imag)
         + lambda_sc * (sc_real + sc_imag)
     )
+    
+def log_mag_loss(true_mag, pred_mag, lambda_sc=0.5, lambda_l1=2.0):
+    l1 = nn.functional.l1_loss(pred_mag, true_mag)
+    sc = spectral_convergence_loss(true_mag, pred_mag)
+    return lambda_l1 * l1 + lambda_sc * sc
 
 
 class Trainer:
@@ -125,7 +130,7 @@ class Trainer:
         return total_loss / len(self.val_loader)
 
     def train(self, use_cosine: bool = False) -> None:
-        self.criterion = complex_loss
+        self.criterion = log_mag_loss # complex_loss
         self.optimizer = optim.Adam(
             self.model.parameters(),
             lr=self.train_config.lr,
