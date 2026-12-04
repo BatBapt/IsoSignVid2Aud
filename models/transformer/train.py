@@ -73,8 +73,10 @@ class Trainer:
         spec_len: int,
         checkpoint_path: str,
         device: torch.device,
+        log_mag: bool = True,
     ) -> None:
         self.device = device
+        self.log_mag = log_mag
         self.model = model
         self.train_config = train_config
         self.checkpoint_path = create_path(checkpoint_path)
@@ -85,7 +87,7 @@ class Trainer:
     def get_dataloader(
         self, features_csv: str, spec_csv: str, spec_len: int
     ) -> DataLoader:
-        dataset = SpectrogramDataset(features_csv, spec_csv, spec_len)
+        dataset = SpectrogramDataset(features_csv, spec_csv, spec_len, log_mag=self.log_mag)
         dataloader = DataLoader(
             dataset,
             batch_size=self.train_config.batch_size,
@@ -130,7 +132,7 @@ class Trainer:
         return total_loss / len(self.val_loader)
 
     def train(self, use_cosine: bool = False) -> None:
-        self.criterion = log_mag_loss # complex_loss
+        self.criterion = log_mag_loss if self.log_mag else complex_loss
         self.optimizer = optim.Adam(
             self.model.parameters(),
             lr=self.train_config.lr,
@@ -202,12 +204,19 @@ if __name__ == "__main__":
             "default": None,
             "help": "Path to the model weights to load for fine-tuning",
         },
+        complex_target={
+            "type": int, 
+            "default": 0, 
+            "help": "1 = paper's real/imag target"
+        },
     )
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     logger.debug(f"Using Device: {device}")
 
-    model = SpectrogramGenerator(spec_len=config.generator.max_length).to(device)
+    model = SpectrogramGenerator(
+        spec_len=config.generator.max_length, mag_only=not config.complex_target
+    ).to(device)
 
     if config.weights_path:
         load_model_weights(model, config.weights_path, device)
@@ -221,6 +230,7 @@ if __name__ == "__main__":
         config.generator.max_length,
         config.transformer.checkpoints,
         device,
+        log_mag=not config.complex_target,
     )
 
     trainer.train(use_cosine=config.use_cosine)
