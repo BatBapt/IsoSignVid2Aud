@@ -40,15 +40,15 @@ extractor:
 transformer:
   checkpoints: models/transformer/checkpoints
   training:
-    epochs: 500
+    epochs: 150
     batch_size: 64
     lr: 1.e-3
     weight_decay: 1.e-8
     patience: 10
-    scheduler_patience: 3
+    scheduler_patience: 1000
     scheduler_factor: 0.1
     scheduler_max_T: 50
-    enable_earlystop: true
+    enable_earlystop: false
     num_workers: 8
 
 generator:
