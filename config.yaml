@@ -26,15 +26,15 @@ extractor:
   model: i3d
   training:
     freeze: 0
-    epochs: 100
+    epochs: 50
     batch_size: 3
     lr: 1.e-3
     momentum: 0.9
     weight_decay: 1.e-8
     patience: 5
-    scheduler_patience: 2
+    scheduler_patience: 1000
     scheduler_factor: 0.3
-    enable_earlystop: true
+    enable_earlystop: false
     num_workers: 12
 
 transformer:
