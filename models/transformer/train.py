@@ -40,8 +40,13 @@ def complex_loss(
     sc_imag = spectral_convergence_loss(true_imag, pred_imag)
 
     # Reconstruction of magnitude
+    """
+    old version
     true_mag = torch.sqrt(true_real**2 + true_imag**2)
     pred_mag = torch.sqrt(pred_real**2 + pred_imag**2)
+    """
+    true_mag = torch.sqrt(true_real**2 + true_imag**2 + 1e-8)
+    pred_mag = torch.sqrt(pred_real**2 + pred_imag**2 + 1e-8)
     mag_loss = nn.functional.l1_loss(pred_mag, true_mag)
 
     # Combined loss
