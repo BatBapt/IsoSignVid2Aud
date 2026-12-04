@@ -42,7 +42,7 @@ transformer:
   training:
     epochs: 500
     batch_size: 64
-    lr: 1.e-02
+    lr: 1.e-3
     weight_decay: 1.e-8
     patience: 10
     scheduler_patience: 3
