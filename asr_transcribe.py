@@ -45,14 +45,15 @@ def norm(text) -> str:
 
 def summarize(records: list[dict]) -> None:
     df = pd.DataFrame(records)
-    print(f"\n{'system':<12} {'n':>5} {'exact':>7} {'WER':>7} {'CER':>7} {'empty':>6}")
+    print(f"\n{'system':<12} {'n':>5} {'exact':>7} {'contains':>9} {'WER':>7} {'CER':>7} {'empty':>6}")
     for system, g in df.groupby("system", sort=False):
         refs, hyps = [norm(r) for r in g.ref], [norm(h) for h in g.hyp]
         wer = sum(Levenshtein.distance(r.split(), h.split()) for r, h in zip(refs, hyps)) / sum(len(r.split()) for r in refs)
         cer = sum(Levenshtein.distance(r, h) for r, h in zip(refs, hyps)) / sum(len(r) for r in refs)
         exact = np.mean([r == h for r, h in zip(refs, hyps)])
+        contains = np.mean([f" {r} " in f" {h} " for r, h in zip(refs, hyps)])
         empty = sum(h == "" for h in hyps)
-        print(f"{system:<12} {len(g):>5} {exact:>7.3f} {wer:>7.3f} {cer:>7.3f} {empty:>6}")
+        print(f"{system:<12} {len(g):>5} {exact:>7.3f} {contains:>9.3f} {wer:>7.3f} {cer:>7.3f} {empty:>6}")
 
 
 if __name__ == "__main__":
