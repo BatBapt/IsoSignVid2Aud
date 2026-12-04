@@ -6,7 +6,7 @@ import torch
 import torch.nn.functional as F
 
 from models.transformer.model import SpectrogramGenerator
-from models.transformer.train import complex_loss
+from models.transformer.train import log_mag_loss
 from utils.common import create_path
 from utils.config import load_config
 from utils.model import load_model_weights
@@ -15,18 +15,19 @@ SR = 24000
 
 
 def batched_loss(targets, preds, bs=64):
-    losses = [complex_loss(targets[i:i + bs], preds[i:i + bs]).item()
+    losses = [log_mag_loss(targets[i:i + bs], preds[i:i + bs]).item()
               for i in range(0, len(targets), bs)]
     return float(np.mean(losses))
 
 
-def log_mag(x):
-    return torch.log1p(torch.sqrt(x[:, 0] ** 2 + x[:, 1] ** 2)).flatten(1)
+def to_audio(log_mag: np.ndarray) -> np.ndarray:
+    mag = np.expm1(np.clip(log_mag, 0, None))
+    return librosa.griffinlim(mag, n_iter=64)
 
 
 if __name__ == "__main__":
     config = load_config(
-        "Diagnose the spectrogram generator",
+        "Diagnose the log-magnitude spectrogram generator",
         weights={"type": str, "default": "models/transformer/checkpoints/checkpoint_best.pt"},
         out_dir={"type": str, "default": "outputs/diag_spec"},
         n_audio={"type": int, "default": 5},
@@ -36,16 +37,19 @@ if __name__ == "__main__":
 
     d = np.load(config.data.processed.specs)
     glosses = [str(g) for g in d["glosses"]]
-    lib = torch.tensor(d["specs"])
+    s = d["specs"]
+    lib = torch.tensor(np.log1p(np.sqrt(s[:, 0] ** 2 + s[:, 1] ** 2))[:, None], dtype=torch.float32)
     g2i = {g: i for i, g in enumerate(glosses)}
-    lib_mag = F.normalize(log_mag(lib), dim=1).to(device)
+    lib_n = F.normalize(lib.flatten(1), dim=1).to(device)
     mean_spec = lib.mean(0, keepdim=True)
+    off_lib = ~torch.eye(len(lib_n), dtype=torch.bool, device=device)
+    print(f"mean cosine between the {len(glosses)} targets: {(lib_n @ lib_n.T)[off_lib].mean():.3f}")
 
     model = SpectrogramGenerator(spec_len=config.generator.max_length).to(device)
     load_model_weights(model, config.weights, device)
     model.eval()
 
-    for split in ["val", "test"]:
+    for split in ["train", "val", "test"]:
         df = pd.read_csv(getattr(config.data.processed.vid_features, split), dtype={"Gloss": str})
         cols = [c for c in df.columns if c.startswith("feature_")]
         X = torch.tensor(df[cols].values, dtype=torch.float32)
@@ -56,26 +60,24 @@ if __name__ == "__main__":
             P = torch.cat([model(X[i:i + 64].to(device)).cpu() for i in range(0, len(X), 64)])
 
         print(f"\n== {split} ({len(X)} clips)")
-        print(f"loss model: {batched_loss(T, P):.4f}")
-        print(f"loss zeros: {batched_loss(T, torch.zeros_like(T)):.4f}")
-        print(f"loss mean spectrogram: {batched_loss(T, mean_spec.expand_as(T)):.4f}")
+        print(f"loss model: {batched_loss(T, P):.4f} | zeros: {batched_loss(T, torch.zeros_like(T)):.4f} "
+              f"| mean spectrogram: {batched_loss(T, mean_spec.expand_as(T)):.4f}")
 
-        pm = F.normalize(log_mag(P), dim=1).to(device)
-        sim = pm @ lib_mag.T
+        pn = F.normalize(P.flatten(1), dim=1).to(device)
+        sim = pn @ lib_n.T
         true = sim[torch.arange(len(y)), y.to(device)]
         rank = (sim > true[:, None]).sum(1) + 1
         print(f"retrieval vs {len(glosses)} targets: top1 {(rank == 1).float().mean():.3f}, "
               f"MRR {(1 / rank.float()).mean():.3f}, median rank {rank.median().item()} "
               f"(chance top1 {1 / len(glosses):.4f})")
 
-        off = ~torch.eye(len(pm), dtype=torch.bool, device=device)
-        print(f"mean cosine between predictions: {(pm @ pm.T)[off].mean():.3f} | "
-              f"between targets: {(lib_mag @ lib_mag.T)[~torch.eye(len(lib_mag), dtype=torch.bool, device=device)].mean():.3f}")
+        if len(pn) <= 2000:
+            off = ~torch.eye(len(pn), dtype=torch.bool, device=device)
+            print(f"mean cosine between predictions: {(pn @ pn.T)[off].mean():.3f}")
 
         if split == "test":
             for i in range(min(config.n_audio, len(X))):
                 g = df.Gloss[i].replace("/", "_")
-                for name, s in [("pred", P[i]), ("target", T[i])]:
-                    wav = librosa.istft(s[0].numpy() + 1j * s[1].numpy())
-                    sf.write(out_dir / f"{i}_{g}_{name}.wav", wav, SR)
-            print(f"wrote {config.n_audio} pred/target pairs to {out_dir}")
+                for name, m in [("pred", P[i, 0]), ("target", T[i, 0])]:
+                    sf.write(out_dir / f"{i}_{g}_{name}.wav", to_audio(m.numpy()), SR)
+            print(f"wrote {config.n_audio} pred/target pairs (Griffin-Lim) to {out_dir}")
