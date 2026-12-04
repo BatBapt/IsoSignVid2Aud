@@ -25,6 +25,7 @@ class Tester:
         device: torch.device,
         batch_size: int = 16,
         num_workers: int = 4,
+        classlist=None,
     ) -> None:
         self.device = device
         logger.debug(f"Using Device: {self.device}")
@@ -33,11 +34,12 @@ class Tester:
         self.video_root = video_root
         self.batch_size = batch_size
         self.num_workers = num_workers
+        self.classlist = classlist
 
         self.test_loader = self.get_dataloader(test_data_path, video_root)
 
     def get_dataloader(self, data_path, video_root) -> DataLoader:
-        dataset = WLASLDataset(data_path, video_root)
+        dataset = WLASLDataset(data_path, video_root, classlist=self.classlist)
         dataloader = DataLoader(
             dataset,
             batch_size=self.batch_size * 2,
@@ -50,6 +52,7 @@ class Tester:
         self.model.eval()
 
         all_labels = []
+        all_outputs = []
         all_predictions = []
         all_top5_predictions = []
 
@@ -62,6 +65,7 @@ class Tester:
                 _, top5_preds = torch.topk(outputs, 5, dim=1)
 
                 all_labels.extend(labels.cpu().numpy())
+                all_outputs.append(outputs.cpu())
                 all_predictions.extend(top1_preds.cpu().numpy())
                 all_top5_predictions.extend(top5_preds.cpu().numpy())
 
@@ -73,6 +77,12 @@ class Tester:
 
         # Calculate metrics
         results = {}
+        logits = torch.cat(all_outputs)
+        lab = torch.tensor(all_labels)
+        true = logits[torch.arange(len(lab)), lab]
+        rank = (logits > true[:, None]).sum(1) + ((logits == true[:, None]).sum(1) - 1) / 2 + 1
+        results["mrr"] = (1 / rank.float()).mean().item()
+        results["median_rank"] = rank.median().item()
 
         # Top-1 accuracy
         top1_acc = (all_predictions == all_labels).mean() * 100
@@ -118,6 +128,7 @@ class Tester:
         logger.info(f"Top-1 Accuracy: {results['top1_accuracy']:.2f}%")
         logger.info(f"Top-5 Accuracy: {results['top5_accuracy']:.2f}%")
         logger.info(f"Weighted F1-Score: {results['f1_weighted']:.4f}")
+        logger.info(f"MRR: {results['mrr']:.4f}, median rank: {results['median_rank']:.0f}")
 
         logger.info("Per-class metrics available in results['classification_report']")
 
@@ -201,6 +212,7 @@ if __name__ == "__main__":
         batch_size=config.extractor.training.batch_size * 2,
         num_workers=config.extractor.training.num_workers,
         device=device,
+        classlist=config.data.processed.classlist
     )
 
     results = tester.evaluate()
