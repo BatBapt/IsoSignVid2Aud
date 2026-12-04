@@ -210,7 +210,7 @@ if __name__ == "__main__":
         test_data_path=test_data,
         video_root=config.data.processed.videos,
         batch_size=config.extractor.training.batch_size * 2,
-        num_workers=config.extractor.training.num_workers,
+        num_workers=6, # config.extractor.training.num_workers,
         device=device,
         classlist=config.data.processed.classlist
     )
